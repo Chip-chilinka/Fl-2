@@ -1270,12 +1270,30 @@ void ChannelRackComponent::paint (juce::Graphics& g)
 
     paintLane (g);
     const auto addY = rowY ((int) song.channels.size());
-    g.setColour (theme::colour::textSecondary); // (round 190oo PAT-14: an informative hint, 7:1; was textDisabled 2.9:1)
-    g.setFont (theme::font (theme::type::small));
-    textcache::drawText (g, tr ("or drop an audio file here"), gridLeft() + 4, addY + positionStripHeight, 400, rowHeight - positionStripHeight,
-                         juce::Justification::centredLeft);
-
     const auto stepsPerBar = (int) std::max<std::int64_t> (1, song.barTicks() / ticksPerStep);
+
+    // FL-2: Number each real bar below its first step (2026-12-03).
+    // Keep the existing LED strip and all step hit targets unchanged.
+    g.setColour (theme::colour::textPrimary);
+    g.setFont (theme::font (theme::type::small));
+    for (int step = 0; step < realSteps; step += stepsPerBar)
+    {
+        const auto x = gridLeft() + step * stepWidth + 2;
+        const auto width = juce::jmax (1, juce::jmin (stepsPerBar, realSteps - step) * stepWidth - 4);
+        const auto bounds = juce::Rectangle<int> (x, addY + positionStripHeight, width, rowHeight - positionStripHeight);
+        if (g.clipRegionIntersects (bounds))
+            textcache::drawText (g, juce::String (step / stepsPerBar + 1), bounds, juce::Justification::centredLeft);
+    }
+
+    // Preserve the drop hint when there is enough spare grid space.
+    const auto hintWidth = (steps - realSteps) * stepWidth - 8;
+    if (hintWidth >= 160)
+    {
+        g.setColour (theme::colour::textSecondary);
+        textcache::drawText (g, tr ("or drop an audio file here"), gridLeft() + realSteps * stepWidth + 4,
+                             addY + positionStripHeight, juce::jmin (400, hintWidth), rowHeight - positionStripHeight,
+                             juce::Justification::centredLeft);
+    }
     // FL's "Playing step" strip (PosLEDPanel, REA round 170a §2): a slim LED row under the steps, beat groups
     // alternating, the playing step lit — in Pattern mode and whenever the shown pattern plays in Song mode
     for (int step = 0; step < realSteps; ++step)
