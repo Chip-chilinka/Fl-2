@@ -30,24 +30,25 @@ trap "exit 143" TERM HUP
 
 app="$PWD/build/LYNX_artefacts/Release/LYNX.app"
 exe="$app/Contents/MacOS/LYNX"
-pids=()
+count=0
+target_pid=""
 other=0
 for pid in $(pgrep -x LYNX || true); do
     cmd="$(ps -p "$pid" -o command= 2>/dev/null || true)"
     case "$cmd" in
-        "$exe"|"$exe -psn_"*) pids+=("$pid") ;;
+        "$exe"|"$exe -psn_"*) count=$((count + 1)); target_pid="$pid" ;;
         "") ;;
         *) other=1 ;;
     esac
 done
-if (( ${#pids[@]} > 1 )); then
+if (( count > 1 )); then
     echo "Multiple FL-2 windows are running. Save and close them before updating." >&2; exit 1
 fi
-if (( ${#pids[@]} == 0 && other )); then
+if (( count == 0 && other )); then
     echo "Another LYNX instance is running. Save and close it before updating." >&2; exit 1
 fi
-if (( ${#pids[@]} == 1 )); then
-    pid="${pids[0]}"
+if (( count == 1 )); then
+    pid="$target_pid"
     request="$state/request-$pid"
     ack="$state/ack-$pid"
     temp="$(mktemp "$state/token.XXXXXXXX")"
