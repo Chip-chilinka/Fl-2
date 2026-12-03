@@ -55,6 +55,9 @@
 #include "ui/UiTrace.h"
 #include "core/LoadTrace.h"
 #include "ui/MainComponent.h"
+#if JUCE_MAC
+ #include <unistd.h>
+#endif
 #include "ui/ModRing.h"
 #include "ui/ChordHelper.h"
 #include "core/SmartDisableTip.h"
@@ -8831,6 +8834,50 @@ void MainComponent::autoCloseDevice()
 
 void MainComponent::timerCallback()
 {
+#if JUCE_MAC
+    // FL-2: local updater save-and-quit handshake (2026-12-03).
+    // Only the standalone, persistent UI handles its own PID's request.
+    static unsigned updatePollTicks = 0;
+    static juce::String lastUpdateRequest;
+    if (persistent && juce::JUCEApplication::getInstance() != nullptr && ++updatePollTicks % 15 == 0)
+    {
+        const auto folder = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (".fl2-update");
+        const auto pid = juce::String ((int) ::getpid());
+        const auto request = folder.getChildFile ("request-" + pid);
+        if (request.existsAsFile())
+        {
+            const auto token = request.loadFileAsString().trim();
+            if (token.isNotEmpty() && token != lastUpdateRequest)
+            {
+                lastUpdateRequest = token;
+                const auto ack = folder.getChildFile ("ack-" + pid);
+                if (projectLoadRunning() || engine.isRecording() || engine.isRecordingAudioTakes()
+                    || engine.isLiveRecording() || engine.isCountingIn() || engine.isBouncing()
+                    || (live != nullptr && live->isActive())
+                    || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0 || setupOverlay != nullptr)
+                {
+                    ack.replaceWithText ("busy " + token);
+                }
+                else
+                {
+                    // A cancelled Save As or a failed write never invokes this callback.
+                    // Do not quit if the updater has timed out or was interrupted.
+                    const auto finish = [request, ack, token]
+                    {
+                        if (request.existsAsFile() && request.loadFileAsString().trim() == token
+                            && ack.replaceWithText ("saved " + token))
+                            juce::JUCEApplication::quit(); // keep unused recordings; normal shutdown persists settings
+                    };
+                    commitSongNotes();
+                    if (engine.isModified() || currentFile != juce::File())
+                        save (false, finish);
+                    else
+                        finish(); // an untouched, untitled project needs no file
+                }
+            }
+        }
+    }
+#endif
     const auto remoteHistoryError = engine.getRemoteHistoryError();
     const auto showRemote = (remoteui::enabled() || remoteui::active() || remoteHistoryError.isNotEmpty()) && ! demo::active(); // (round 190np: --demo hides it)
     if (next3Card != nullptr && ++onboardingTicks % 15 == 0) // (round 190np: what the Next-3 items read from the view)
