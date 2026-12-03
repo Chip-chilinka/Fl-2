@@ -1244,6 +1244,20 @@ void ChannelRackComponent::paint (juce::Graphics& g)
             }
         }
 
+        // FL-2: Visual bar separators (2026-12-03).
+        {
+            const auto barSteps = (int) std::max<std::int64_t>
+                (1, song.barTicks() / ticksPerStep);
+
+            g.setColour (textSecondary.withAlpha (0.85f));
+
+            for (int step = barSteps; step < realSteps; step += barSteps)
+            {
+                const auto x = gridLeft() + step * stepWidth - 1;
+                g.fillRect (x, y + 1, 2, rowHeight - 2);
+            }
+        }
+
         if (loopSteps > 0) // the loop point
         {
             g.setColour (accent.withAlpha (0.85f));
